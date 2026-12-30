@@ -1,0 +1,5 @@
+First release: invites, the application form and the approval that creates the
+family in Grist.
+
+Insert the API key of a Grist service account that may read and create as the
+secret grist_api_key; abra does not generate it.

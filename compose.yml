@@ -1,0 +1,89 @@
+---
+version: "3.8"
+
+services:
+  app:
+    image: ghcr.io/aileoia/masterdata-onboarding:0.5.0
+    entrypoint: /abra-entrypoint.sh
+    # Setting the entrypoint clears the image's command.
+    command: ["serve"]
+    environment:
+      - DOMAIN
+      - AUTHENTIK_DOMAIN
+      - GRIST_DOMAIN
+      - GRIST_DOCUMENT
+      - OIDC_CLIENT_ID
+      - ALLOWED_GROUPS
+      - INVITE_DEFAULT_DAYS
+      - PRIVACY_POLICY_URL
+      - ASSOCIATION_NAME
+      - NOTIFY_EMAIL
+      - SMTP_HOST
+      - SMTP_PORT
+      - SMTP_SECURITY
+      - SMTP_USER
+      - MAIL_FROM
+      - SESSION_SECRET_FILE=/run/secrets/session_secret
+      - OIDC_CLIENT_SECRET_FILE=/run/secrets/oidc_client_secret
+      - GRIST_API_KEY_FILE=/run/secrets/grist_api_key
+      - SMTP_PASSWORD_FILE=/run/secrets/smtp_password
+    secrets:
+      - session_secret
+      - oidc_client_secret
+      - grist_api_key
+      - smtp_password
+    configs:
+      - source: entrypoint
+        target: /abra-entrypoint.sh
+        mode: 0555
+    volumes:
+      - data:/data
+    networks:
+      - proxy
+    deploy:
+      restart_policy:
+        condition: on-failure
+      labels:
+        - "traefik.enable=true"
+        - "traefik.http.services.${STACK_NAME}.loadbalancer.server.port=8000"
+        - "traefik.http.routers.${STACK_NAME}.rule=Host(`${DOMAIN}`)"
+        - "traefik.http.routers.${STACK_NAME}.entrypoints=web-secure"
+        - "traefik.http.routers.${STACK_NAME}.tls.certresolver=${LETS_ENCRYPT_ENV}"
+        - "coop-cloud.${STACK_NAME}.version=0.1.0+0.5.0"
+        # The copy holds applications nobody has decided yet, so it goes again.
+        - "backupbot.backup=${ENABLE_BACKUPS:-true}"
+        - "backupbot.backup.pre-hook=/abra-entrypoint.sh snapshot"
+        - "backupbot.backup.post-hook=rm --force /data/snapshot.sqlite3"
+        - "backupbot.backup.volumes.data.path=snapshot.sqlite3"
+    healthcheck:
+      test: ["CMD", "/abra-entrypoint.sh", "health"]
+      interval: 30s
+      timeout: 15s
+      retries: 3
+      start_period: 30s
+
+volumes:
+  data:
+
+networks:
+  proxy:
+    external: true
+
+secrets:
+  session_secret:
+    name: ${STACK_NAME}_session_secret_${SECRET_SESSION_SECRET_VERSION}
+    external: true
+  oidc_client_secret:
+    name: ${STACK_NAME}_oidc_client_secret_${SECRET_OIDC_CLIENT_SECRET_VERSION}
+    external: true
+  grist_api_key:
+    name: ${STACK_NAME}_grist_api_key_${SECRET_GRIST_API_KEY_VERSION}
+    external: true
+  smtp_password:
+    name: ${STACK_NAME}_smtp_password_${SECRET_SMTP_PASSWORD_VERSION}
+    external: true
+
+configs:
+  entrypoint:
+    name: ${STACK_NAME}_entrypoint_${ENTRYPOINT_VERSION}
+    file: entrypoint.sh
